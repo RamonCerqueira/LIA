@@ -60,6 +60,19 @@ export type EmpresaMetrics = {
   avg_duracao_ms: number;
 };
 
+export type FiscalKbItem = {
+  id: number;
+  codigo: string;
+  titulo: string;
+  categoria: string;
+  causa: string;
+  permitidos: string;
+  solucao: string;
+  palavras_chave: string;
+  ativo: boolean;
+  updated_at: string;
+};
+
 export type UsuarioPublico = Omit<Usuario, "password_hash"> & { empresa_nome?: string };
 
 const g = globalThis as unknown as { _controlDb?: DatabaseSync };
@@ -75,6 +88,18 @@ function ensureMigrations(db: DatabaseSync) {
       detalhe TEXT NOT NULL DEFAULT '',
       duracao_ms INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS fiscal_kb (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      codigo TEXT NOT NULL DEFAULT '',
+      titulo TEXT NOT NULL,
+      categoria TEXT NOT NULL DEFAULT 'Personalizado',
+      causa TEXT NOT NULL,
+      permitidos TEXT NOT NULL DEFAULT '',
+      solucao TEXT NOT NULL,
+      palavras_chave TEXT NOT NULL DEFAULT '',
+      ativo INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
   const cols = db.prepare("PRAGMA table_info(empresas)").all() as { name: string }[];
@@ -523,4 +548,102 @@ export function getAuditMetrics(): EmpresaMetrics[] {
     login_fail: Number(r.login_fail ?? 0),
     avg_duracao_ms: Math.round(Number(r.avg_duracao_ms ?? 0)),
   }));
+}
+
+function mapFiscalKb(r: Record<string, unknown>): FiscalKbItem {
+  return {
+    id: Number(r.id),
+    codigo: String(r.codigo ?? ""),
+    titulo: String(r.titulo ?? ""),
+    categoria: String(r.categoria ?? "Personalizado"),
+    causa: String(r.causa ?? ""),
+    permitidos: String(r.permitidos ?? ""),
+    solucao: String(r.solucao ?? ""),
+    palavras_chave: String(r.palavras_chave ?? ""),
+    ativo: Boolean(r.ativo),
+    updated_at: String(r.updated_at ?? ""),
+  };
+}
+
+export function listFiscalKb(onlyActive = false): FiscalKbItem[] {
+  const sql = onlyActive
+    ? "SELECT * FROM fiscal_kb WHERE ativo = 1 ORDER BY id DESC"
+    : "SELECT * FROM fiscal_kb ORDER BY id DESC";
+  const rows = getDb().prepare(sql).all() as unknown as Record<string, unknown>[];
+  return rows.map(mapFiscalKb);
+}
+
+export function createFiscalKb(input: {
+  codigo?: string;
+  titulo: string;
+  categoria?: string;
+  causa: string;
+  permitidos?: string;
+  solucao: string;
+  palavras_chave?: string;
+}): FiscalKbItem {
+  const res = getDb()
+    .prepare(
+      `INSERT INTO fiscal_kb (codigo, titulo, categoria, causa, permitidos, solucao, palavras_chave, ativo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
+    )
+    .run(
+      (input.codigo ?? "").trim().slice(0, 20),
+      input.titulo.trim().slice(0, 180),
+      (input.categoria ?? "Personalizado").trim().slice(0, 40),
+      input.causa.trim().slice(0, 1500),
+      (input.permitidos ?? "").trim().slice(0, 500),
+      input.solucao.trim().slice(0, 3000),
+      (input.palavras_chave ?? "").trim().slice(0, 500)
+    );
+  const row = getDb()
+    .prepare("SELECT * FROM fiscal_kb WHERE id = ?")
+    .get(Number(res.lastInsertRowid)) as unknown as Record<string, unknown>;
+  return mapFiscalKb(row);
+}
+
+export function updateFiscalKb(
+  id: number,
+  input: {
+    codigo?: string;
+    titulo?: string;
+    categoria?: string;
+    causa?: string;
+    permitidos?: string;
+    solucao?: string;
+    palavras_chave?: string;
+    ativo?: boolean;
+  }
+): FiscalKbItem | null {
+  const curRow = getDb()
+    .prepare("SELECT * FROM fiscal_kb WHERE id = ?")
+    .get(id) as unknown as Record<string, unknown> | undefined;
+  if (!curRow) return null;
+  const cur = mapFiscalKb(curRow);
+  getDb()
+    .prepare(
+      `UPDATE fiscal_kb
+       SET codigo = ?, titulo = ?, categoria = ?, causa = ?, permitidos = ?, solucao = ?, palavras_chave = ?, ativo = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    )
+    .run(
+      input.codigo !== undefined ? input.codigo.trim().slice(0, 20) : cur.codigo,
+      input.titulo !== undefined ? input.titulo.trim().slice(0, 180) : cur.titulo,
+      input.categoria !== undefined ? input.categoria.trim().slice(0, 40) : cur.categoria,
+      input.causa !== undefined ? input.causa.trim().slice(0, 1500) : cur.causa,
+      input.permitidos !== undefined ? input.permitidos.trim().slice(0, 500) : cur.permitidos,
+      input.solucao !== undefined ? input.solucao.trim().slice(0, 3000) : cur.solucao,
+      input.palavras_chave !== undefined ? input.palavras_chave.trim().slice(0, 500) : cur.palavras_chave,
+      input.ativo !== undefined ? (input.ativo ? 1 : 0) : cur.ativo ? 1 : 0,
+      id
+    );
+  const next = getDb()
+    .prepare("SELECT * FROM fiscal_kb WHERE id = ?")
+    .get(id) as unknown as Record<string, unknown>;
+  return mapFiscalKb(next);
+}
+
+export function deleteFiscalKb(id: number): boolean {
+  const res = getDb().prepare("DELETE FROM fiscal_kb WHERE id = ?").run(id);
+  return Number(res.changes) > 0;
 }

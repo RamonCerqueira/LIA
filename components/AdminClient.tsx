@@ -13,9 +13,11 @@ import {
   RefreshCw,
   ScrollText,
   BarChart3,
+  BookOpen,
 } from "lucide-react";
-import type { AuditEvent, EmpresaMetrics, EmpresaPublica, UsuarioPublico } from "@/lib/control-db";
+import type { AuditEvent, EmpresaMetrics, EmpresaPublica, FiscalKbItem, UsuarioPublico } from "@/lib/control-db";
 import { Card, CardHead } from "@/components/ui";
+import { FiscalKbTab } from "@/components/FiscalKbTab";
 
 const inputCls =
   "w-full rounded-xl border border-[#24344f] bg-[#0e1726] px-3 py-2 text-[13px] text-[#e5edf8] outline-none transition placeholder:text-[#647896] focus:border-[#3080ff]";
@@ -34,13 +36,16 @@ export function AdminClient({
   initialUsuarios,
   initialLogs,
   initialMetrics,
+  initialFiscalKb,
 }: {
   initialEmpresas: EmpresaPublica[];
   initialUsuarios: UsuarioPublico[];
   initialLogs: AuditEvent[];
   initialMetrics: EmpresaMetrics[];
+  initialFiscalKb: FiscalKbItem[];
 }) {
-  const [tab, setTab] = useState<"empresas" | "usuarios" | "auditoria" | "metricas">("empresas");
+  const [tab, setTab] = useState<"empresas" | "usuarios" | "auditoria" | "metricas" | "fiscal">("empresas");
+  const [fiscalCount, setFiscalCount] = useState(initialFiscalKb.length);
   const [empresas, setEmpresas] = useState<EmpresaPublica[]>(initialEmpresas);
   const [usuarios, setUsuarios] = useState<UsuarioPublico[]>(initialUsuarios);
   const [logs, setLogs] = useState<AuditEvent[]>(initialLogs);
@@ -319,6 +324,9 @@ export function AdminClient({
           className={tabBtn(tab === "metricas")}
         >
           <BarChart3 size={14} /> Métricas ({metrics.length})
+        </button>
+        <button type="button" onClick={() => setTab("fiscal")} className={tabBtn(tab === "fiscal")}>
+          <BookOpen size={14} /> Base Fiscal ({fiscalCount})
         </button>
       </div>
 
@@ -759,6 +767,8 @@ export function AdminClient({
             </div>
           </Card>
         </div>
+      ) : tab === "fiscal" ? (
+        <FiscalKbTab initialItems={initialFiscalKb} onCountChange={setFiscalCount} />
       ) : (
         <Card className="overflow-hidden">
           <CardHead

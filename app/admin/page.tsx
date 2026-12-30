@@ -1,7 +1,14 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { requireAdminSession } from "@/lib/auth";
-import { getAuditMetrics, listAuditLogs, listEmpresas, listUsuarios, toEmpresaPublica } from "@/lib/control-db";
+import {
+  getAuditMetrics,
+  listAuditLogs,
+  listEmpresas,
+  listFiscalKb,
+  listUsuarios,
+  toEmpresaPublica,
+} from "@/lib/control-db";
 import { AdminClient } from "@/components/AdminClient";
 import { PageHead } from "@/components/ui";
 
@@ -20,17 +27,19 @@ async function AdminContent() {
   const usuarios = listUsuarios();
   const logs = listAuditLogs(150);
   const metrics = getAuditMetrics();
+  const fiscalKb = listFiscalKb(false);
   return (
     <>
       <PageHead
         title="Administração"
-        sub="Empresas, bancos SQL Server, usuários e auditoria de segurança da Lia"
+        sub="Empresas, bancos SQL Server, usuários, base fiscal e auditoria de segurança da Lia"
       />
       <AdminClient
         initialEmpresas={empresas}
         initialUsuarios={usuarios}
         initialLogs={logs}
         initialMetrics={metrics}
+        initialFiscalKb={fiscalKb}
       />
     </>
   );

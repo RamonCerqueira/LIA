@@ -19,7 +19,12 @@ import {
   getInadimplenciaClientes,
   getKardexProduto,
 } from "./modules-erp";
-import { buscarRejeicaoSefaz, diagnosticarFiscalVenda, formatRejeicoesMarkdown } from "./fiscal";
+import {
+  auditarCadastroFiscal,
+  buscarRejeicaoSefaz,
+  diagnosticarFiscalVenda,
+  formatRejeicoesMarkdown,
+} from "./fiscal";
 
 // Modo "sem IA": interpreta a pergunta por palavras-chave e executa consultas
 // pré-definidas e somente leitura. Usado quando não há AI_API_KEY configurada.
@@ -94,7 +99,11 @@ export async function answerOffline(target: DbTarget, pergunta: string): Promise
     return { kind: "dre", text: "Aqui está o **DRE** consolidado, mês a mês:" };
   }
 
-  if (/rejei|\bcfop\b|\bcst\b|\bcsosn\b|\bdifal\b|\bcest\b|nao contribuinte|inscricao estadual|duplicid|denegad|\b(204|209|210|233|234|302|508|539|600|521|728|794)\b/.test(q)) {
+  if (/auditoria\s+fiscal|pre[- ]?emiss|clientes?\s+sem\s+(?:uf|ie)|produtos?\s+sem\s+ncm/.test(q)) {
+    return { kind: "text", text: await auditarCadastroFiscal(target) };
+  }
+
+  if (/rejei|\bcfop\b|\bcst\b|\bcsosn\b|\bdifal\b|\bcest\b|\bncm\b|\bgtin\b|\bean\b|nao contribuinte|inscricao estadual|duplicid|denegad|carta de corre|\bcc-?e\b|inutiliz|contingenc|devoluc.*(?:nota|nf)|certificado.*(?:vencid|expirad|invalid)|\b(204|209|210|225|228|233|234|280|290|302|501|508|510|521|528|539|590|591|600|610|611|694|703|725|728|778|794|806|866|869|882)\b/.test(q)) {
     const vendaNumMatch = q.match(/(?:venda|pedido|nf(?:-?e)?)\D{0,10}(\d{3,8})/);
     if (vendaNumMatch && /diagnost|analis|verific|confer|item|venda\s+\d|pedido\s+\d/.test(q)) {
       return { kind: "text", text: await diagnosticarFiscalVenda(target, Number(vendaNumMatch[1])) };

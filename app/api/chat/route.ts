@@ -33,7 +33,12 @@ import {
   getInadimplenciaClientes,
   getKardexProduto,
 } from "@/lib/modules-erp";
-import { buscarRejeicaoSefaz, diagnosticarFiscalVenda, formatRejeicoesMarkdown } from "@/lib/fiscal";
+import {
+  auditarCadastroFiscal,
+  buscarRejeicaoSefaz,
+  diagnosticarFiscalVenda,
+  formatRejeicoesMarkdown,
+} from "@/lib/fiscal";
 import { analisarFinanceiro, analisarVendas, DOW_LABELS } from "@/lib/analytics";
 import { formatSchemaContext, searchSchemaIndex } from "@/lib/schema-search";
 import {
@@ -321,12 +326,14 @@ export async function POST(req: Request) {
       }),
       rejeicao_sefaz: tool({
         description:
-          "Diagnostica rejeições da SEFAZ relacionadas a CFOP, CST, CSOSN, Não Contribuinte, DIFAL ou CEST. Se numeroVenda for informado, inspeciona os itens reais da venda no SQL Server.",
+          "Diagnostica rejeições da SEFAZ relacionadas a CFOP, CST, CSOSN, IE, duplicidade, certificado, CC-e, inutilização, contingência, devolução, DIFAL, CEST, NCM e GTIN. Se numeroVenda for informado, inspeciona a venda real. Se auditarCadastro for true, executa auditoria fiscal pré-emissão.",
         inputSchema: z.object({
           pergunta: z.string(),
           numeroVenda: z.number().int().optional(),
+          auditarCadastro: z.boolean().optional(),
         }),
-        execute: async ({ pergunta, numeroVenda }) => {
+        execute: async ({ pergunta, numeroVenda, auditarCadastro }) => {
+          if (auditarCadastro) return { auditoria: await auditarCadastroFiscal(empresa) };
           if (numeroVenda) return { diagnostico: await diagnosticarFiscalVenda(empresa, numeroVenda) };
           return { guia: formatRejeicoesMarkdown(buscarRejeicaoSefaz(pergunta)) };
         },
@@ -472,8 +479,12 @@ function localLumiResponse(
           return;
         }
 
-        // Interceptação determinística para rejeições SEFAZ (CFOP / CST / CSOSN / IE / Duplicidade / Não Contribuinte)
-        if (/rejei|\bcfop\b|\bcst\b|\bcsosn\b|\bdifal\b|\bcest\b|nao contribuinte|inscricao estadual|duplicid|denegad|status codigo\s*\d{3}|\b(204|209|210|233|234|302|508|539|600|521|728|794)\b/.test(qNormPre)) {
+        // Interceptação determinística para Auditoria Fiscal Pré-Emissão e Rejeições SEFAZ / Base Fiscal Soft Line
+        if (/auditoria\s+fiscal|pre[- ]?emiss|clientes?\s+sem\s+(?:uf|ie)|produtos?\s+sem\s+ncm/.test(qNormPre)) {
+          say("t1", await auditarCadastroFiscal(target));
+          return;
+        }
+        if (/rejei|\bcfop\b|\bcst\b|\bcsosn\b|\bdifal\b|\bcest\b|\bncm\b|\bgtin\b|\bean\b|nao contribuinte|inscricao estadual|duplicid|denegad|carta de corre|\bcc-?e\b|inutiliz|contingenc|devoluc.*(?:nota|nf)|certificado.*(?:vencid|expirad|invalid)|status codigo\s*\d{3}|\b(204|209|210|225|228|233|234|280|290|302|501|508|510|521|528|539|590|591|600|610|611|694|703|725|728|778|794|806|866|869|882)\b/.test(qNormPre)) {
           const vendaNumMatch = qNormPre.match(/(?:venda|pedido|nf(?:-?e)?)\D{0,10}(\d{3,8})/);
           if (vendaNumMatch && /diagnost|analis|verific|confer|item|venda\s+\d|pedido\s+\d/.test(qNormPre)) {
             say("t1", await diagnosticarFiscalVenda(target, Number(vendaNumMatch[1])));
