@@ -19,6 +19,7 @@ import {
   getInadimplenciaClientes,
   getKardexProduto,
 } from "./modules-erp";
+import { buscarRejeicaoSefaz, diagnosticarFiscalVenda, formatRejeicoesMarkdown } from "./fiscal";
 
 // Modo "sem IA": interpreta a pergunta por palavras-chave e executa consultas
 // pré-definidas e somente leitura. Usado quando não há AI_API_KEY configurada.
@@ -91,6 +92,14 @@ export async function answerOffline(target: DbTarget, pergunta: string): Promise
 
   if (/\bdre\b|demonstrativo|resultado do exercicio/.test(q)) {
     return { kind: "dre", text: "Aqui está o **DRE** consolidado, mês a mês:" };
+  }
+
+  if (/rejei|\bcfop\b|\bcst\b|\bcsosn\b|\bdifal\b|\bcest\b|nao contribuinte|inscricao estadual|duplicid|denegad|\b(204|209|210|233|234|302|508|539|600|521|728|794)\b/.test(q)) {
+    const vendaNumMatch = q.match(/(?:venda|pedido|nf(?:-?e)?)\D{0,10}(\d{3,8})/);
+    if (vendaNumMatch && /diagnost|analis|verific|confer|item|venda\s+\d|pedido\s+\d/.test(q)) {
+      return { kind: "text", text: await diagnosticarFiscalVenda(target, Number(vendaNumMatch[1])) };
+    }
+    return { kind: "text", text: formatRejeicoesMarkdown(buscarRejeicaoSefaz(pergunta)) };
   }
 
   if (/estoque/.test(q) && /negativ|zerad|sem\s+estoque|abaixo\s+do\s+(?:estoque\s+)?minim|estoque\s+minim|faltando/.test(q)) {

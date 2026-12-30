@@ -33,6 +33,7 @@ import {
   getInadimplenciaClientes,
   getKardexProduto,
 } from "@/lib/modules-erp";
+import { buscarRejeicaoSefaz, diagnosticarFiscalVenda, formatRejeicoesMarkdown } from "@/lib/fiscal";
 import { analisarFinanceiro, analisarVendas, DOW_LABELS } from "@/lib/analytics";
 import { formatSchemaContext, searchSchemaIndex } from "@/lib/schema-search";
 import {
@@ -78,6 +79,7 @@ Regras:
   • comissoes_resumo: registros recentes de comissões (tabela Comissao).
   • contratos_resumo: registros recentes de contratos (tabela Contrato).
   • compras_recentes: compras recentes (Compra + Fornec).
+  • rejeicao_sefaz: explica rejeições da SEFAZ (204, 209, 210, 233, 234, 302, 508, 510, 521, 539, 590, 591, 600, 694, 725, 728, 778, 794, 806) sobre CFOP, CST/CSOSN, Inscrição Estadual (IE), denegação e duplicidade de NF-e; se informado um número de venda, analisa a venda real no banco.
 - Apenas se nenhuma ferramenta pronta atender, use "esquema" e depois "consultar" com um único SELECT (sempre com TOP).
 - Formate valores monetários em R$ (pt-BR) e apresente listas em tabelas Markdown quando útil.`;
 
@@ -317,6 +319,18 @@ export async function POST(req: Request) {
         inputSchema: z.object({ limite: z.number().int().min(1).max(100).optional() }),
         execute: async ({ limite }) => getComprasRecentes(empresa, limite ?? 25),
       }),
+      rejeicao_sefaz: tool({
+        description:
+          "Diagnostica rejeições da SEFAZ relacionadas a CFOP, CST, CSOSN, Não Contribuinte, DIFAL ou CEST. Se numeroVenda for informado, inspeciona os itens reais da venda no SQL Server.",
+        inputSchema: z.object({
+          pergunta: z.string(),
+          numeroVenda: z.number().int().optional(),
+        }),
+        execute: async ({ pergunta, numeroVenda }) => {
+          if (numeroVenda) return { diagnostico: await diagnosticarFiscalVenda(empresa, numeroVenda) };
+          return { guia: formatRejeicoesMarkdown(buscarRejeicaoSefaz(pergunta)) };
+        },
+      }),
       esquema: tool({
         description:
           "Lista colunas de tabelas. Informe 'busca' (parte do nome da tabela) para filtrar; sem busca lista só nomes de tabelas.",
@@ -455,6 +469,17 @@ function localLumiResponse(
               : "zerado";
           const res = await consultarEstoque(target, { modo, limite: 5000 });
           say("t1", formatEstoqueMarkdown(res));
+          return;
+        }
+
+        // Interceptação determinística para rejeições SEFAZ (CFOP / CST / CSOSN / IE / Duplicidade / Não Contribuinte)
+        if (/rejei|\bcfop\b|\bcst\b|\bcsosn\b|\bdifal\b|\bcest\b|nao contribuinte|inscricao estadual|duplicid|denegad|status codigo\s*\d{3}|\b(204|209|210|233|234|302|508|539|600|521|728|794)\b/.test(qNormPre)) {
+          const vendaNumMatch = qNormPre.match(/(?:venda|pedido|nf(?:-?e)?)\D{0,10}(\d{3,8})/);
+          if (vendaNumMatch && /diagnost|analis|verific|confer|item|venda\s+\d|pedido\s+\d/.test(qNormPre)) {
+            say("t1", await diagnosticarFiscalVenda(target, Number(vendaNumMatch[1])));
+            return;
+          }
+          say("t1", formatRejeicoesMarkdown(buscarRejeicaoSefaz(pergunta)));
           return;
         }
 
