@@ -1,0 +1,16 @@
+services:
+  lia:
+    build: .
+    container_name: softline-lia
+    restart: unless-stopped
+    ports:
+      - "3100:3100"
+    env_file:
+      - .env.local
+    volumes:
+      - lia_data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  lia_data:
